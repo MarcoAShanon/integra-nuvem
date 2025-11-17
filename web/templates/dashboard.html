@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | INTEGRA-NUVEM</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=2.5">
+    <link rel="stylesheet" href="/static/css/dashboard.css?v=2.5">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="logo">
+                <h1>INTEGRA-NUVEM</h1>
+                <span class="version">Dashboard</span>
+            </div>
+            <nav class="nav">
+                <a href="/">Início</a>
+                <a href="/docs">API Docs</a>
+                <div class="user-menu">
+                    <span class="user-name">Admin</span>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Dashboard -->
+    <main class="dashboard">
+        <div class="container">
+            <!-- Sidebar -->
+            <aside class="sidebar">
+                <nav class="sidebar-nav">
+                    <a href="#" class="nav-item active" data-section="sessoes">
+                        <span class="icon">🔐</span>
+                        <span>Sessões</span>
+                    </a>
+                    <a href="#" class="nav-item" data-section="unidades">
+                        <span class="icon">🏢</span>
+                        <span>Unidades</span>
+                    </a>
+                    <a href="#" class="nav-item" data-section="processos">
+                        <span class="icon">📊</span>
+                        <span>Processos</span>
+                    </a>
+                    <a href="#" class="nav-item" data-section="prazos">
+                        <span class="icon">⏰</span>
+                        <span>Prazos</span>
+                    </a>
+                    <a href="#" class="nav-item" data-section="documentos">
+                        <span class="icon">📄</span>
+                        <span>Documentos</span>
+                    </a>
+                    <a href="#" class="nav-item" data-section="automacoes">
+                        <span class="icon">🤖</span>
+                        <span>Automações</span>
+                    </a>
+                    <div class="nav-divider"></div>
+                    <a href="#" class="nav-item" data-section="configuracoes">
+                        <span class="icon">⚙️</span>
+                        <span>Configurações</span>
+                    </a>
+                </nav>
+            </aside>
+
+            <!-- Content Area -->
+            <div class="content-area">
+                <!-- Stats Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon">🔐</div>
+                        <div class="stat-content">
+                            <div class="stat-value" id="total-sessoes">0</div>
+                            <div class="stat-label">Sessões Ativas</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">📊</div>
+                        <div class="stat-content">
+                            <div class="stat-value" id="total-processos">-</div>
+                            <div class="stat-label">Processos</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">⚡</div>
+                        <div class="stat-content">
+                            <div class="stat-value status-online">Online</div>
+                            <div class="stat-label">Status da API</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sessões Section -->
+                <section id="section-sessoes" class="dashboard-section active">
+                    <div class="section-header">
+                        <h2>Gerenciar Sessões</h2>
+                        <button class="btn btn-primary" onclick="showLoginModal()">
+                            + Nova Sessão
+                        </button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Sessões Ativas</h3>
+                            <button class="btn btn-sm btn-secondary" onclick="refreshSessions()">
+                                🔄 Atualizar
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div id="sessoes-list" class="list-container">
+                                <p class="empty-state">Nenhuma sessão ativa. Clique em "Nova Sessão" para começar.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Unidades Section -->
+                <section id="section-unidades" class="dashboard-section">
+                    <div class="section-header">
+                        <h2>Seleção de Unidade</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Selecionar Sessão</h3>
+                        </div>
+                        <div class="card-body">
+                            <select id="sessao-select-unidades" class="form-select" onchange="loadUnidades()">
+                                <option value="">Selecione uma sessão...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="card" id="unidades-card" style="display: none;">
+                        <div class="card-header">
+                            <h3>Unidades Disponíveis</h3>
+                            <div class="card-actions">
+                                <input type="text" id="search-unidade" class="form-input" placeholder="Buscar unidade...">
+                                <button class="btn btn-sm btn-secondary" onclick="loadUnidades()">
+                                    🔄 Atualizar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="unidade-atual-info" class="alert alert-info" style="display: none; margin-bottom: 1rem;">
+                                <strong>✓ Unidade Atual:</strong>
+                                <span id="unidade-atual-nome">-</span>
+                            </div>
+                            <div id="unidades-list" class="list-container">
+                                <p class="empty-state">Selecione uma sessão para visualizar unidades disponíveis.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Processos Section -->
+                <section id="section-processos" class="dashboard-section">
+                    <div class="section-header">
+                        <h2>Processos do SEI</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Selecionar Sessão</h3>
+                        </div>
+                        <div class="card-body">
+                            <select id="sessao-select-processos" class="form-select" onchange="loadProcessos()">
+                                <option value="">Selecione uma sessão...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="card" id="processos-card" style="display: none;">
+                        <div class="card-header">
+                            <h3>Estatísticas de Processos</h3>
+                            <div class="card-actions">
+                                <button class="btn btn-sm btn-secondary" onclick="loadProcessos(false)" title="Carregar do cache (rápido)">
+                                    📊 Carregar
+                                </button>
+                                <button class="btn btn-sm btn-primary" onclick="loadProcessos(true)" title="Atualizar dados do SEI (pode demorar)">
+                                    🔄 Forçar Atualização
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="processos-list" class="list-container">
+                                <p class="empty-state">Selecione uma sessão e clique em "Carregar" ou "Forçar Atualização".</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Prazos Section -->
+                <section id="section-prazos" class="dashboard-section">
+                    <div class="section-header">
+                        <h2>Controle de Prazos</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Definir Prazo</h3>
+                        </div>
+                        <div class="card-body">
+                            <form id="form-prazo" class="form">
+                                <div class="form-group">
+                                    <label for="sessao-select-prazo">Sessão:</label>
+                                    <select id="sessao-select-prazo" class="form-select" required>
+                                        <option value="">Selecione uma sessão...</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="numero-processo-prazo">Número do Processo:</label>
+                                    <input type="text" id="numero-processo-prazo" class="form-input"
+                                           placeholder="Ex: 19975.120202/2023-82" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="dias-prazo">Prazo (dias):</label>
+                                    <input type="number" id="dias-prazo" class="form-input"
+                                           min="0" max="9999" placeholder="0 para remover prazo" required>
+                                    <small class="form-help">Digite 0 para remover o prazo existente</small>
+                                </div>
+                                <button type="submit" class="btn btn-primary">Definir Prazo</button>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Documentos Section -->
+                <section id="section-documentos" class="dashboard-section">
+                    <div class="section-header">
+                        <h2>Documentos</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Em Desenvolvimento</h3>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted">Funcionalidade de captura e gerenciamento de documentos em desenvolvimento.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Automações Section -->
+                <section id="section-automacoes" class="dashboard-section">
+                    <div class="section-header">
+                        <h2>Automações SEI</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Selecionar Sessão</h3>
+                        </div>
+                        <div class="card-body">
+                            <select id="sessao-select-automacoes" class="form-select" onchange="loadAutomacoes()">
+                                <option value="">Selecione uma sessão...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="card" id="automacoes-card" style="display: none;">
+                        <div class="card-header">
+                            <h3>Automações Disponíveis</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-info">
+                                <strong>ℹ️ Informação:</strong> Selecione uma automação abaixo e configure os parâmetros necessários para executá-la.
+                            </div>
+
+                            <div id="automacoes-list" class="automacoes-container">
+                                <!-- Atribuir Processos em Lote -->
+                                <div class="automation-item">
+                                    <div class="automation-header">
+                                        <h4>📤 Atribuir Processos em Lote</h4>
+                                        <span class="badge badge-warning">Em Desenvolvimento</span>
+                                    </div>
+                                    <p class="text-muted">Atribui múltiplos processos para um usuário específico de uma só vez.</p>
+                                    <button class="btn btn-sm btn-secondary" disabled>
+                                        Configurar
+                                    </button>
+                                </div>
+
+                                <!-- Enviar Processos -->
+                                <div class="automation-item">
+                                    <div class="automation-header">
+                                        <h4>📨 Enviar Processos em Lote</h4>
+                                        <span class="badge badge-warning">Em Desenvolvimento</span>
+                                    </div>
+                                    <p class="text-muted">Envia múltiplos processos para uma unidade específica.</p>
+                                    <button class="btn btn-sm btn-secondary" disabled>
+                                        Configurar
+                                    </button>
+                                </div>
+
+                                <!-- Adicionar Observação -->
+                                <div class="automation-item">
+                                    <div class="automation-header">
+                                        <h4>📝 Adicionar Observações em Lote</h4>
+                                        <span class="badge badge-warning">Em Desenvolvimento</span>
+                                    </div>
+                                    <p class="text-muted">Adiciona anotações/observações em múltiplos processos.</p>
+                                    <button class="btn btn-sm btn-secondary" disabled>
+                                        Configurar
+                                    </button>
+                                </div>
+
+                                <!-- Gerar Relatório -->
+                                <div class="automation-item">
+                                    <div class="automation-header">
+                                        <h4>📊 Gerar Relatório Personalizado</h4>
+                                        <span class="badge badge-warning">Em Desenvolvimento</span>
+                                    </div>
+                                    <p class="text-muted">Exporta dados dos processos em formato Excel ou CSV.</p>
+                                    <button class="btn btn-sm btn-secondary" disabled>
+                                        Configurar
+                                    </button>
+                                </div>
+
+                                <!-- Teste de Automação Simples -->
+                                <div class="automation-item">
+                                    <div class="automation-header">
+                                        <h4>🧪 Teste de Navegação</h4>
+                                        <span class="badge badge-success">Disponível</span>
+                                    </div>
+                                    <p class="text-muted">Testa a navegação básica no SEI - abre um processo aleatório e captura informações.</p>
+                                    <button class="btn btn-sm btn-primary" onclick="executarTesteNavegacao()">
+                                        ▶️ Executar Teste
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="automacao-resultado" class="automation-result" style="display: none; margin-top: 20px;">
+                                <h4>Resultado da Execução</h4>
+                                <div id="automacao-resultado-content" class="card" style="background: #f5f5f5; padding: 15px;">
+                                    <pre id="automacao-resultado-log" style="margin: 0; white-space: pre-wrap; font-size: 12px;"></pre>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Configurações Section -->
+                <section id="section-configuracoes" class="dashboard-section">
+                    <div class="section-header">
+                        <h2>Configurações</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Informações do Sistema</h3>
+                        </div>
+                        <div class="card-body">
+                            <table class="info-table">
+                                <tr>
+                                    <td><strong>Versão:</strong></td>
+                                    <td>0.1.0 (Beta)</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>API URL:</strong></td>
+                                    <td id="api-url">-</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Status:</strong></td>
+                                    <td><span class="badge badge-success">Online</span></td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Credenciais SEI</h3>
+                            <div class="card-actions">
+                                <span id="credentials-status-badge" class="badge badge-warning">Não configurado</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <!-- Status Atual -->
+                            <div id="credentials-info" class="info-section" style="display: none;">
+                                <h4 class="section-subtitle">Credenciais Atuais</h4>
+                                <table class="info-table">
+                                    <tr>
+                                        <td><strong>Usuário:</strong></td>
+                                        <td id="current-usuario">-</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Órgão:</strong></td>
+                                        <td id="current-orgao">-</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Status:</strong></td>
+                                        <td id="current-status">-</td>
+                                    </tr>
+                                </table>
+                            </div>
+
+                            <!-- Formulário de Credenciais -->
+                            <form id="form-credenciais" class="form" style="margin-top: 20px;">
+                                <h4 class="section-subtitle">Configurar Credenciais</h4>
+                                <div class="form-group">
+                                    <label for="cred-usuario">Usuário (Email):</label>
+                                    <input type="email" id="cred-usuario" class="form-input"
+                                           placeholder="seu.email@exemplo.com" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="cred-senha">Senha:</label>
+                                    <div class="password-input-wrapper">
+                                        <input type="password" id="cred-senha" class="form-input"
+                                               placeholder="Digite sua senha" required>
+                                        <button type="button" class="password-toggle" onclick="togglePasswordVisibility('cred-senha')"
+                                                aria-label="Mostrar senha">
+                                            <span class="toggle-icon">👁️</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="cred-orgao">Órgão:</label>
+                                    <select id="cred-orgao" class="form-select" required>
+                                        <option value="MGI">MGI - Ministério da Gestão e Inovação</option>
+                                        <option value="MEC">MEC - Ministério da Educação</option>
+                                        <option value="MS">MS - Ministério da Saúde</option>
+                                        <option value="OUTROS">Outros</option>
+                                    </select>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary">
+                                        💾 Salvar Credenciais
+                                    </button>
+                                    <button type="button" class="btn btn-danger" onclick="clearCredentials()"
+                                            id="btn-clear-credentials" style="display: none;">
+                                        🗑️ Limpar Credenciais
+                                    </button>
+                                </div>
+                            </form>
+
+                            <div class="alert alert-info" style="margin-top: 20px;">
+                                <strong>🔒 Segurança:</strong> Suas credenciais são criptografadas com AES-256
+                                e armazenadas com segurança no servidor. A senha nunca é transmitida em texto puro.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Ações do Sistema</h3>
+                        </div>
+                        <div class="card-body">
+                            <button class="btn btn-danger" onclick="clearAllSessions()">
+                                🗑️ Encerrar Todas as Sessões
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal de Login -->
+    <div id="login-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Nova Sessão SEI</h3>
+                <button class="modal-close" onclick="closeLoginModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="form-login" class="form">
+                    <div class="form-group">
+                        <label for="usuario">Usuário (Email):</label>
+                        <input type="email" id="usuario" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="senha">Senha:</label>
+                        <div class="password-input-wrapper">
+                            <input type="password" id="senha" class="form-input" required>
+                            <button type="button" class="password-toggle" onclick="togglePasswordVisibility('senha')"
+                                    aria-label="Mostrar senha">
+                                <span class="toggle-icon">👁️</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="orgao">Órgão:</label>
+                        <select id="orgao" class="form-select" required>
+                            <option value="MGI">MGI - Ministério da Gestão e Inovação</option>
+                            <option value="outros">Outros</option>
+                        </select>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeLoginModal()">
+                            Cancelar
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            Fazer Login
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <script src="/static/js/api.js?v=2.5"></script>
+    <script src="/static/js/main.js?v=2.5"></script>
+    <script src="/static/js/dashboard.js?v=2.5"></script>
+</body>
+</html>

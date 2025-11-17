@@ -1,0 +1,112 @@
+# RESUMO EXECUTIVO - SOLUCAO PARA PDF PENSIONISTA
+# =================================================
+
+## PROBLEMA IDENTIFICADO
+
+O salvamento de PDF para PENSIONISTAS nao funciona, enquanto
+a extracao de dados funciona perfeitamente.
+
+## CAUSA RAIZ
+
+Diferenca no comportamento do popup entre:
+- Aposentados: Usa um fluxo
+- Pensionistas: Usa outro fluxo (diferente!)
+
+O codigo atual tenta usar 9 TABs + download automatico,
+mas o codigo que FUNCIONA usa 8 TABs + janela "Salvar como".
+
+## SOLUCAO IMPLEMENTADA
+
+Nova classe: ImpressaoPdfPensionista.py
+- Baseada 100% no codigo GeraPdfDadosBeneficio que FUNCIONA
+- Adaptada aos padroes do projeto INTEGRA v3.7
+- Usa 8 TABs + aguarda janela "Salvar como"
+- Digita caminho completo do arquivo
+- Compativel com PyInstaller
+
+## ARQUIVOS CRIADOS
+
+1. integra/esiape/ImpressaoPdfPensionista.py (179 linhas)
+   - Classe principal com metodo gerar_pdf()
+   
+2. teste_impressao_pensionista.py
+   - Teste manual (sem Selenium)
+   - Execute apos clicar IMPRIMIR no eSIAPE
+   
+3. GUIA_NOVA_CLASSE_PDF.txt
+   - Guia completo de integracao
+   - Exemplos de uso
+   - Comparacao tecnica
+
+4. RESUMO_EXECUTIVO.txt (este arquivo)
+
+## COMO TESTAR
+
+### Teste Rapido (Manual):
+```bash
+cd C:\Users\Thelemarco\PycharmProjects\integra
+python teste_impressao_pensionista.py
+```
+
+Passos:
+1. Abra eSIAPE manualmente
+2. Acesse CDCOPSBENE
+3. Preencha matricula e CONSULTAR
+4. Clique em IMPRIMIR
+5. Execute: python teste_impressao_pensionista.py
+6. Aguarde resultado
+
+### Teste Completo (Integrado):
+Apos teste manual funcionar, integrar em DadosPessoaisPensionista.py
+
+## INTEGRACAO EM DadosPessoaisPensionista
+
+Substituir os metodos:
+- _imprimir_relatorio() 
+- _aguardar_e_mover_pdf()
+
+Por um unico metodo:
+- _gerar_pdf_pywinauto() (usa ImpressaoPdfPensionista)
+
+Ver detalhes em: GUIA_NOVA_CLASSE_PDF.txt
+
+## CONFIANCA NA SOLUCAO
+
+- Base: Codigo que JA FUNCIONA em producao
+- Adaptacao: Seguindo padroes do projeto
+- Teste: Pode ser testado manualmente sem Selenium
+- Compatibilidade: PyInstaller ready
+
+## DIFERENCA TECNICA PRINCIPAL
+
+### Codigo que NAO funciona (atual):
+```
+Clicar IMPRIMIR
+  → Aguardar popup
+  → Conectar via pywinauto
+  → 9 TABs
+  → ENTER
+  → Download automatico em documentos/temp/
+```
+
+### Codigo que FUNCIONA (novo):
+```
+Clicar IMPRIMIR
+  → Aguardar popup
+  → Conectar via pywinauto
+  → 8 TABs
+  → ENTER
+  → Aguardar janela "Salvar como"
+  → Digitar caminho completo
+  → ENTER para confirmar
+```
+
+## PROXIMA ACAO RECOMENDADA
+
+TESTE MANUAL primeiro:
+```bash
+python teste_impressao_pensionista.py
+```
+
+Se funcionar → Integrar em DadosPessoaisPensionista
+Se falhar → Diagnosticar com base nos logs

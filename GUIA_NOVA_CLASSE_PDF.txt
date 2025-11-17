@@ -1,0 +1,143 @@
+# GUIA DE INTEGRACAO - ImpressaoPdfPensionista
+# =============================================
+
+## PROBLEMA IDENTIFICADO
+
+O codigo atual usa 9 TABs sem janela "Salvar como", mas o codigo que
+FUNCIONA (GeraPdfDadosBeneficio) usa 8 TABs + janela "Salvar como".
+
+## SOLUCAO IMPLEMENTADA
+
+Nova classe: ImpressaoPdfPensionista
+Baseada em: GeraPdfDadosBeneficio (codigo que funciona)
+Padrao: OOP, type hints, callbacks, Path, compativel PyInstaller
+
+## DIFERENCAS PRINCIPAIS
+
+### Codigo Antigo (que funciona):
+- 8 TABs
+- Aguarda janela "Salvar como"
+- Usa Application().connect() para a janela de salvar
+- Digita caminho completo do arquivo
+- Titulo: "esiape.sigepe.gov.br.*popupdbquerypdf"
+
+### Codigo Atual (que nao funciona):
+- 9 TABs
+- Nao aguarda "Salvar como"
+- Tenta download automatico
+- Titulo: "esiape.sigepe.gov.br.*popup"
+
+## COMO USAR A NOVA CLASSE
+
+### 1. Import
+```python
+from integra.esiape.ImpressaoPdfPensionista import ImpressaoPdfPensionista
+```
+
+### 2. Instanciar
+```python
+impressora = ImpressaoPdfPensionista(
+    driver=self.driver,
+    matricula=matricula_siape,
+    numero_processo=numero_processo,
+    callback_log=self.log
+)
+```
+
+### 3. Uso no DadosPessoaisPensionista
+
+Substituir metodos _imprimir_relatorio() e _aguardar_e_mover_pdf() por:
+
+```python
+def _gerar_pdf_pywinauto(self):
+    """Gera PDF usando a classe que FUNCIONA"""
+    
+    impressora = ImpressaoPdfPensionista(
+        driver=self.driver,
+        matricula=self.matricula,
+        numero_processo=self.numero_processo,
+        callback_log=self.callback_log
+    )
+    
+    caminho_pdf = impressora.gerar_pdf()
+    
+    if caminho_pdf:
+        self.caminho_pdf_gerado = caminho_pdf
+        return True
+    else:
+        return False
+```
+
+### 4. Ajustar fluxo de extrair_dados_pessoais()
+
+```python
+# Linha ~730 em DadosPessoaisPensionista.py
+
+# Passo 4: Clicar no botao de imprimir
+self.log("Passo 4/7: Clicando em imprimir...")
+if not self._clicar_botao_imprimir():
+    self.log("Falha ao clicar botao de imprimir", "error")
+    return None
+
+# Passo 5: Gerar PDF com pywinauto (metodo que FUNCIONA)
+self.log("Passo 5/7: Gerando PDF com pywinauto...")
+if not self._gerar_pdf_pywinauto():
+    self.log("Falha ao gerar PDF", "warning")
+
+# Continuar com passos 6 e 7...
+```
+
+## VANTAGENS DA NOVA CLASSE
+
+1. Baseada em codigo que FUNCIONA
+2. Segue padroes do projeto (OOP, type hints, Path)
+3. Compativel com PyInstaller (usa Path.cwd())
+4. Usa callbacks para logs
+5. Retorna caminho do PDF gerado
+6. Testa multiplos padroes de titulo de janela
+
+## ESTRUTURA DE PASTAS
+
+```
+documentos/
+└── saida/
+    └── {processo_normalizado}/
+        └── dados_pensionista_{matricula}.pdf
+```
+
+Exemplo:
+```
+documentos/saida/14022.014588_2024-11/dados_pensionista_1234567.pdf
+```
+
+## TESTES RECOMENDADOS
+
+### Teste 1: Manual (sem Selenium)
+```bash
+python teste_impressao_pensionista.py
+```
+
+1. Abra eSIAPE manualmente
+2. Va ate CDCOPSBENE
+3. Clique em IMPRIMIR
+4. Execute o teste
+
+### Teste 2: Integrado (com DadosPessoaisPensionista)
+Apos integrar na classe principal, testar fluxo completo
+
+## PROXIMOS PASSOS
+
+1. Testar ImpressaoPdfPensionista.py manualmente
+2. Se funcionar, integrar em DadosPessoaisPensionista
+3. Remover metodos antigos (_imprimir_relatorio, _aguardar_e_mover_pdf)
+4. Atualizar __init__.py do pacote esiape
+
+## COMPARACAO TECNICA
+
+| Aspecto | Codigo Antigo (funciona) | Codigo Atual (falha) | Nova Classe |
+|---------|-------------------------|---------------------|-------------|
+| TABs | 8 | 9 | 8 |
+| Janela Salvar | Sim | Nao | Sim |
+| Titulo popup | popupdbquerypdf | popup | Multiplos |
+| Download | Manual | Auto | Manual |
+| Confiabilidade | Alta | Baixa | Alta |
