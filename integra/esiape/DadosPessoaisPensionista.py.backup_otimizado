@@ -1,0 +1,905 @@
+# -*- coding: utf-8 -*-
+"""
+Módulo: DadosPessoaisPensionista
+Descrição: Extrai dados pessoais de pensionistas do sistema eSIAPE
+Autor: INTEGRA Project
+Data: 04/11/2025
+Versão: 1.0 - Extração de dados de pensionistas via CDCOPSBENE
+"""
+
+import os
+import re
+import time
+import glob
+import shutil
+import random
+from pathlib import Path
+from typing import Dict, Optional, Callable, Any
+from dataclasses import dataclass, asdict
+
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException, NoSuchElementException
+
+from integra.utils import get_data_path
+from integra.comum import GerenciadorCaminhos
+
+# Imports dos módulos eSIAPE
+from .LocalizadorElementoIframe import LocalizadorElementoIframe, ElementoNaoEncontradoException
+from .BuscaTransacao import BuscaTransacao
+
+
+@dataclass
+class DadosPensionista:
+    """Estrutura de dados para informações do pensionista."""
+    matricula: str
+    cpf: str = ""
+    nome: str = ""
+    data_nascimento: str = ""
+    email: str = ""
+    logradouro: str = ""
+    numero: str = ""
+    complemento: str = ""
+    bairro: str = ""
+    municipio: str = ""
+    cep: str = ""
+    uf: str = ""
+
+    def to_dict(self) -> Dict[str, str]:
+        """Converte para dicionário."""
+        return asdict(self)
+
+    def resumo(self) -> str:
+        """Gera resumo formatado dos dados."""
+        linhas = ["=== DADOS DO PENSIONISTA ==="]
+        for campo, valor in self.to_dict().items():
+            linhas.append("{}: {}".format(campo.upper(), valor))
+        linhas.append("=" * 30)
+        return "\n".join(linhas)
+
+
+class DadosPessoaisPensionista:
+    """Extrai dados pessoais de pensionistas do sistema eSIAPE."""
+
+    # Seletores CSS organizados
+    SELETORES = {
+        'campo_matricula': 'w_matr_infor_alfa',
+        'btn_consulta': 'onClickbtnConsulta',
+        'btn_imprimir': 'onPrintPDF',
+        'btn_gerar_pdf': 'w_report.onGeneratePrintVersion',
+        'checkbox_certificado': 'meucert.onCheck',
+        'btn_pular': 'onClickBtnPular',
+
+        # Campos de dados específicos de pensionista
+        'nome': 'w_tl_no_benef',
+        'data_nascimento': 'w_da_nascimento',
+        'cpf': 'w_tl_nu_cpf',
+        'email': 'w_tl_ed_correio_eletronico',
+        'logradouro': 'w_tl_no_logradouro',
+        'numero': 'w_nu_end',
+        'complemento': 'w_tl_complemento_endereco',
+        'bairro': 'w_tl_no_bairro_novo',
+        'municipio': 'w_tl_no_municipio',
+        'uf': 'w_tl_uf_end',
+        'cep': 'w_co_cep',
+    }
+
+    def __init__(
+            self,
+            driver: webdriver.Chrome,
+            matricula: str,
+            numero_processo: Optional[str] = None,
+            callback_log: Optional[Callable] = None
+    ):
+        self.driver = driver
+        self.matricula = matricula
+        self.numero_processo = numero_processo
+        self.callback_log = callback_log
+        self.caminho_pdf_gerado: Optional[str] = None
+
+    def log(self, mensagem: str, nivel: str = "info"):
+        """Registra mensagem no log se callback disponível."""
+        if self.callback_log:
+            self.callback_log(mensagem, nivel)
+        else:
+            print("[{}] {}".format(nivel.upper(), mensagem))
+
+    def _tempo_aleatorio(self, min_sec: float = 0.5, max_sec: float = 1.5) -> float:
+        """Gera tempo aleatório para simular comportamento humano."""
+        return random.uniform(min_sec, max_sec)
+
+    def _buscar_transacao(self, codigo_transacao: str) -> bool:
+        """
+        Busca e acessa uma transação no eSIAPE usando BuscaTransacao.
+
+        Args:
+            codigo_transacao: Código da transação (ex: CDCOPSBENE)
+
+        Returns:
+            bool: True se acessou com sucesso
+        """
+        try:
+            self.driver.switch_to.default_content()
+
+            buscador = BuscaTransacao(
+                self.driver,
+                transacao=codigo_transacao,
+                callback_log=self.callback_log
+            )
+
+            return buscador.buscar_transacao()
+
+        except Exception as e:
+            self.log("Erro ao buscar transação: {}".format(e), "error")
+            return False
+
+    def _preencher_matricula(self) -> bool:
+        """Preenche campo de matrícula e aciona consulta."""
+        try:
+            self.log("Localizando campo de matrícula...")
+
+            # Garantir que estamos no contexto raiz
+            self.driver.switch_to.default_content()
+
+            # Buscar campo de matrícula usando LocalizadorElementoIframe
+            localizador = LocalizadorElementoIframe(
+                self.driver,
+                self.SELETORES['campo_matricula'],
+                timeout=10,
+                callback_log=self.callback_log
+            )
+
+            iframe, campo_matricula = localizador.localizar_elemento()
+
+            self.log("Preenchendo matrícula: {}".format(self.matricula))
+            campo_matricula.click()
+            campo_matricula.clear()
+            campo_matricula.send_keys(self.matricula)
+            campo_matricula.send_keys(Keys.ENTER)
+
+            time.sleep(self._tempo_aleatorio())
+
+            self.log("✅ Matrícula preenchida!", "success")
+            return True
+
+        except ElementoNaoEncontradoException as e:
+            self.log("Erro: {}".format(e), "error")
+            return False
+        except Exception as e:
+            self.log("Erro ao preencher matrícula: {}".format(e), "error")
+            return False
+
+    def _extrair_campo_input(
+        self,
+        seletor: str,
+        nome_campo: str
+    ) -> str:
+        """
+        Extrai valor de um campo INPUT usando data-testtoolid.
+        
+        IMPORTANTE: Este método assume que o driver JÁ ESTÁ dentro do iframe correto!
+        """
+        try:
+            elemento = WebDriverWait(self.driver, 10).until(
+                EC.presence_of_element_located(
+                    (By.CSS_SELECTOR, 'input[data-testtoolid="{}"]'.format(seletor))
+                )
+            )
+
+            # Para inputs, usar .get_attribute('value')
+            valor = elemento.get_attribute('value') or ""
+            valor = valor.strip()
+            
+            self.log("{} extraído: {}".format(nome_campo, valor))
+            return valor
+
+        except TimeoutException:
+            self.log("Campo INPUT {} não encontrado".format(nome_campo), "warning")
+            return ""
+        except Exception as e:
+            self.log("Erro ao extrair {}: {}".format(nome_campo, e), "error")
+            return ""
+
+    def _extrair_todos_campos(self) -> DadosPensionista:
+        """
+        Extrai todos os campos de dados pessoais do pensionista.
+
+        ESTRATÉGIA PARA CDCOPSBENE (Pensionista):
+        1. Localiza o grid usando LocalizadorElementoIframe
+        2. Posiciona driver dentro do iframe correto
+        3. Extrai campos usando XPath baseado em texto do grid
+        """
+        self.log("Iniciando extração de dados pessoais do pensionista...")
+
+        dados = DadosPensionista(matricula=self.matricula)
+
+        try:
+            # PASSO CRÍTICO: Localizar grid usando LocalizadorElementoIframe
+            self.log("Localizando grid de dados no iframe...")
+
+            # Tentar localizar qualquer elemento do grid para posicionar no iframe
+            localizador = LocalizadorElementoIframe(
+                self.driver,
+                self.SELETORES['nome'],  # Qualquer seletor para entrar no iframe
+                timeout=10,
+                callback_log=self.callback_log
+            )
+
+            iframe, elemento = localizador.localizar_elemento()
+            self.log("✅ Driver posicionado no iframe: {}".format(iframe))
+
+        except ElementoNaoEncontradoException as e:
+            self.log("❌ Erro ao localizar grid: {}".format(e), "error")
+            self.log("Tentando buscar dados diretamente por XPath...", "warning")
+            # Continua tentando extrair via XPath mesmo sem LocalizadorElementoIframe
+
+        # AGORA o driver ESTÁ dentro do iframe (ou no contexto raiz se falhou)
+        self.log("Extraindo campos usando INPUT fields...")
+
+        # Nome do beneficiário
+        dados.nome = self._extrair_campo_input(
+            self.SELETORES['nome'],
+            "Nome"
+        )
+
+        # Data de nascimento
+        dados.data_nascimento = self._extrair_campo_input(
+            self.SELETORES['data_nascimento'],
+            "Data de Nascimento"
+        )
+
+        # CPF
+        cpf_bruto = self._extrair_campo_input(self.SELETORES['cpf'], "CPF")
+        dados.cpf = re.sub(r'[^\d]', '', cpf_bruto)
+
+        # Email
+        dados.email = self._extrair_campo_input(
+            self.SELETORES['email'],
+            "E-mail"
+        )
+
+        # Logradouro
+        dados.logradouro = self._extrair_campo_input(
+            self.SELETORES['logradouro'],
+            "Logradouro"
+        )
+
+        # Número
+        dados.numero = self._extrair_campo_input(
+            self.SELETORES['numero'],
+            "Número"
+        )
+
+        # Complemento
+        dados.complemento = self._extrair_campo_input(
+            self.SELETORES['complemento'],
+            "Complemento"
+        )
+
+        # Bairro
+        dados.bairro = self._extrair_campo_input(
+            self.SELETORES['bairro'],
+            "Bairro"
+        )
+
+        # Município
+        dados.municipio = self._extrair_campo_input(
+            self.SELETORES['municipio'],
+            "Município"
+        )
+
+        # UF
+        dados.uf = self._extrair_campo_input(
+            self.SELETORES['uf'],
+            "UF"
+        )
+
+        # CEP
+        dados.cep = self._extrair_campo_input(
+            self.SELETORES['cep'],
+            "CEP"
+        )
+
+        # Voltar ao contexto raiz
+        self.driver.switch_to.default_content()
+
+        # Log de campos vazios (alerta sobre erros de cadastro)
+        campos_vazios = []
+        for campo, valor in dados.to_dict().items():
+            if campo != 'matricula' and not valor:
+                campos_vazios.append(campo)
+        
+        if campos_vazios:
+            self.log("⚠️ Campos vazios detectados (erro de cadastro): {}".format(
+                ', '.join(campos_vazios)), "warning")
+        
+        self.log("✅ Extração de dados concluída!", "success")
+        return dados
+
+    def _clicar_botao_imprimir(self) -> bool:
+        """
+        Clica no botão inicial de imprimir.
+        
+        ESTRATÉGIA DUPLA:
+        1. Tentar clique normal
+        2. Se falhar, forçar com JavaScript
+        """
+        try:
+            self.log("Clicando no botão de imprimir...")
+
+            # Voltar ao contexto raiz
+            self.driver.switch_to.default_content()
+
+            localizador = LocalizadorElementoIframe(
+                self.driver,
+                self.SELETORES['btn_imprimir'],
+                timeout=20,
+                callback_log=self.callback_log
+            )
+
+            iframe, btn_imprimir = localizador.localizar_elemento()
+            
+            # ✅ MÉTODO 1: Clique normal
+            try:
+                btn_imprimir.click()
+                self.log("✅ Clique normal executado", "debug")
+            except Exception as e:
+                self.log("⚠️ Clique normal falhou: {}".format(e), "warning")
+                
+                # ✅ MÉTODO 2: Forçar clique com JavaScript
+                self.log("Tentando clique via JavaScript...", "debug")
+                self.driver.execute_script("arguments[0].click();", btn_imprimir)
+                self.log("✅ Clique JavaScript executado", "debug")
+            
+            # ✅ CRÍTICO: Aguardar a janela abrir ANTES de retornar
+            time.sleep(3)  # Aumentado para 3s
+
+            self.log("✅ Botão de imprimir clicado", "success")
+            return True
+
+        except ElementoNaoEncontradoException:
+            self.log("Botão de impressão não encontrado", "error")
+            return False
+        except Exception as e:
+            self.log("Erro ao clicar botão de imprimir: {}".format(e), "error")
+            return False
+
+    def _imprimir_relatorio(self) -> bool:
+        """
+        Gerencia a janela de PDF para PENSIONISTA.
+        
+        COMPORTAMENTO CONFIRMADO (via DevTools):
+        - PDF abre via window.open() - É UMA NOVA JANELA
+        - window.opener = true
+        - window.name = "modal1762460324278" (ou similar)
+        - URL: .../popupdbquerypdfoutput.html...
+        - Detectável via window_handles
+        
+        ESTRATÉGIA:
+        1. Capturar handles ANTES do clique
+        2. Clicar em Imprimir (já feito em _clicar_botao_imprimir)
+        3. Detectar nova janela via window_handles
+        4. Aguardar download do PDF
+        5. Fechar janela do PDF
+        6. Voltar para janela principal
+        """
+        try:
+            self.log("Aguardando abertura da janela de PDF...")
+            
+            # Capturar estado inicial
+            handles_antes = self.driver.window_handles.copy()
+            handle_principal = self.driver.current_window_handle
+            
+            self.log("Janelas antes: {}".format(len(handles_antes)), "debug")
+            
+            # ✅ CORREÇÃO: Aumentar timeout e melhorar detecção
+            timeout = 15  # Aumentado de 10 para 15 segundos
+            tempo_inicio = time.time()
+            nova_janela_detectada = False
+            
+            self.log("Aguardando nova janela (timeout: {}s)...".format(timeout), "debug")
+            
+            # ✅ DIAGNÓSTICO: Mostrar handles a cada iteração
+            iteracao = 0
+            
+            while (time.time() - tempo_inicio) < timeout:
+                handles_atual = self.driver.window_handles
+                
+                # Log a cada 3 segundos para não poluir
+                if iteracao % 10 == 0:
+                    self.log("   Iteração {}: {} handles".format(iteracao, len(handles_atual)), "debug")
+                
+                # Verificar se aumentou o número de handles
+                if len(handles_atual) > len(handles_antes):
+                    nova_janela_detectada = True
+                    tempo_decorrido = time.time() - tempo_inicio
+                    self.log("✅ Nova janela detectada após {:.1f}s!".format(tempo_decorrido), "success")
+                    break
+                
+                time.sleep(0.3)  # Check mais frequente
+                iteracao += 1
+            
+            if not nova_janela_detectada:
+                self.log("⚠️ Nova janela não detectada após {}s".format(timeout), "warning")
+                self.log("   Handles antes: {}".format(len(handles_antes)), "debug")
+                self.log("   Handles depois: {}".format(len(self.driver.window_handles)), "debug")
+                self.log("   PDF pode estar sendo baixado diretamente", "warning")
+                return True  # Continuar mesmo assim
+            
+            # Identificar handle da nova janela
+            handles_depois = self.driver.window_handles
+            novas_janelas = [h for h in handles_depois if h not in handles_antes]
+            
+            if not novas_janelas:
+                self.log("⚠️ Não conseguiu identificar nova janela", "warning")
+                return True
+            
+            janela_pdf = novas_janelas[0]
+            self.log("Handle da janela PDF: {}...".format(janela_pdf[:20]), "debug")
+            
+            # Alternar para janela do PDF
+            self.log("Alternando para janela do PDF...")
+            self.driver.switch_to.window(janela_pdf)
+            
+            # Verificar URL e propriedades
+            try:
+                url_pdf = self.driver.current_url
+                window_name = self.driver.execute_script("return window.name;")
+                has_opener = self.driver.execute_script("return window.opener !== null;")
+                
+                self.log("URL do PDF: {}...".format(url_pdf[:80]), "debug")
+                self.log("Window name: {}".format(window_name), "debug")
+                self.log("Has opener: {}".format(has_opener), "debug")
+                
+                # Confirmar que é a janela de PDF
+                if 'popupdbquerypdfoutput' in url_pdf.lower() or 'pdf' in url_pdf.lower():
+                    self.log("✅ Confirmado: Janela contém PDF", "success")
+                else:
+                    self.log("⚠️ Janela pode não conter PDF. URL: {}".format(url_pdf), "warning")
+            except Exception as e:
+                self.log("⚠️ Erro ao verificar janela: {}".format(e), "warning")
+            
+            # Aguardar download do PDF (o Chrome baixa automaticamente)
+            self.log("Aguardando download do PDF (8s)...")
+            time.sleep(8)  # Aumentado de 5 para 8 segundos
+            
+            # Fechar janela do PDF
+            self.log("Fechando janela do PDF...")
+            try:
+                self.driver.close()
+                time.sleep(1)
+                
+                # Verificar se fechou
+                if janela_pdf not in self.driver.window_handles:
+                    self.log("✅ Janela do PDF fechada", "success")
+                else:
+                    self.log("⚠️ Janela do PDF ainda aberta", "warning")
+            except Exception as e:
+                self.log("⚠️ Erro ao fechar janela: {}".format(e), "warning")
+            
+            # Voltar para janela principal
+            self.log("Voltando para janela principal...")
+            try:
+                if handle_principal in self.driver.window_handles:
+                    self.driver.switch_to.window(handle_principal)
+                    self.log("✅ Retornado para janela principal", "success")
+                else:
+                    # Fallback: voltar para primeira janela
+                    self.driver.switch_to.window(self.driver.window_handles[0])
+                    self.log("✅ Retornado para primeira janela", "success")
+            except Exception as e:
+                self.log("❌ Erro ao voltar para janela principal: {}".format(e), "error")
+                return False
+            
+            # Garantir contexto raiz
+            self.driver.switch_to.default_content()
+            
+            self.log("✅ Janela de PDF gerenciada com sucesso", "success")
+            return True
+
+        except Exception as e:
+            self.log("❌ Erro ao gerenciar janela de PDF: {}".format(e), "error")
+            import traceback
+            self.log(traceback.format_exc(), "debug")
+            
+            # Tentar voltar para contexto seguro
+            try:
+                if handle_principal in self.driver.window_handles:
+                    self.driver.switch_to.window(handle_principal)
+                elif self.driver.window_handles:
+                    self.driver.switch_to.window(self.driver.window_handles[0])
+                self.driver.switch_to.default_content()
+            except:
+                pass
+            
+            return False
+
+    def _fechar_popup_javascript(self, popup_handle: str) -> bool:
+        """Tenta fechar popup usando JavaScript."""
+        try:
+            if popup_handle not in self.driver.window_handles:
+                return True
+
+            self.driver.switch_to.window(popup_handle)
+            self.driver.execute_script("window.close();")
+            time.sleep(1)
+
+            if popup_handle not in self.driver.window_handles:
+                self.log("Popup fechado com sucesso via JavaScript")
+                return True
+            else:
+                self.log("JavaScript não conseguiu fechar o popup", "warning")
+                return False
+
+        except Exception as e:
+            self.log("Erro ao fechar popup via JavaScript: {}".format(e), "warning")
+            return False
+
+    def _fechar_popup_robusto(self, popup_handle: str, max_tentativas: int = 2) -> bool:
+        """Fecha popup de impressão de forma robusta."""
+        if popup_handle not in self.driver.window_handles:
+            return True
+
+        for tentativa in range(max_tentativas):
+            try:
+                if self.driver.current_window_handle != popup_handle:
+                    self.driver.switch_to.window(popup_handle)
+
+                try:
+                    self.driver.execute_script("window.stop();")
+                except:
+                    pass
+
+                self.driver.close()
+                time.sleep(1)
+
+                if popup_handle not in self.driver.window_handles:
+                    self.log("Popup fechado com sucesso")
+                    return True
+
+            except Exception as e:
+                self.log("Tentativa {} falhou: {}".format(tentativa + 1, e), "warning")
+
+        self.log("Não foi possível fechar popup após {} tentativas".format(max_tentativas), "error")
+        return False
+
+    def _retornar_pagina_principal(self, handle_principal: str):
+        """
+        Retorna para página principal e limpa estado.
+        Baseado no código original que funcionava.
+        """
+        try:
+            # Volta para a página principal
+            if handle_principal in self.driver.window_handles:
+                self.driver.switch_to.window(handle_principal)
+            else:
+                if self.driver.window_handles:
+                    self.driver.switch_to.window(self.driver.window_handles[0])
+
+            self.log("Voltando para página principal...")
+
+            # Cancela qualquer operação de carregamento pendente
+            try:
+                self.driver.execute_script("window.stop();")
+                time.sleep(1)
+            except:
+                pass
+
+            # Força refresh para limpar estado
+            self.log("Executando refresh para limpar estado...")
+            self.driver.refresh()
+
+            # Aguarda carregamento completo com timeout maior
+            try:
+                WebDriverWait(self.driver, 30).until(
+                    lambda d: d.execute_script("return document.readyState") == "complete"
+                )
+                self.log("Página principal carregada com sucesso")
+            except TimeoutException:
+                self.log("Timeout no carregamento, mas continuando...", "warning")
+
+            time.sleep(2)
+
+        except Exception as e:
+            self.log("Erro ao retornar para página principal: {}".format(e), "error")
+
+    def _aguardar_e_mover_pdf(self, timeout: int = 30) -> Optional[str]:
+        """
+        Aguarda download do PDF e move para pasta de destino.
+
+        Usa GerenciadorCaminhos e estrutura unificada.
+        """
+        try:
+            self.log("Aguardando download do PDF...")
+
+            # ✅ CORREÇÃO: Verificar múltiplas pastas possíveis
+            pastas_possiveis = [
+                get_data_path("temporario"),  # Pasta configurada
+                str(Path.home() / "Downloads"),  # Downloads padrão do usuário
+            ]
+            
+            self.log("🔍 Procurando PDF em múltiplas pastas...", "debug")
+            for pasta in pastas_possiveis:
+                self.log("   - {}".format(pasta), "debug")
+            
+            # Tentar encontrar PDF em qualquer pasta
+            pasta_temporaria = None
+            for pasta in pastas_possiveis:
+                if os.path.exists(pasta):
+                    pasta_temporaria = pasta
+                    self.log("✅ Pasta encontrada: {}".format(pasta), "debug")
+                    break
+            
+            if not pasta_temporaria:
+                self.log("❌ Nenhuma pasta de download encontrada!", "error")
+                # Criar pasta temporario como fallback
+                pasta_temporaria = get_data_path("temporario")
+                os.makedirs(pasta_temporaria, exist_ok=True)
+                self.log("✅ Pasta criada: {}".format(pasta_temporaria), "debug")
+
+            # Usar GerenciadorCaminhos
+            caminhos = GerenciadorCaminhos()
+
+            # Definir pasta de destino baseada no processo
+            if self.numero_processo:
+                numero_normalizado = self.numero_processo.replace("/", "_")
+                pasta_destino = caminhos.saida(numero_normalizado)
+                self.log("📁 Salvando em pasta do processo: {}".format(pasta_destino), "debug")
+            else:
+                pasta_destino = caminhos.documentos / "saida"
+                self.log("📁 Salvando em pasta saída geral: {}".format(pasta_destino), "debug")
+
+            # Garantir que pasta existe
+            pasta_destino.mkdir(parents=True, exist_ok=True)
+
+            tempo_inicio = time.time()
+            arquivo_encontrado = None
+
+            while time.time() - tempo_inicio < timeout:
+                arquivos_pdf = glob.glob(os.path.join(pasta_temporaria, "*.pdf"))
+
+                if arquivos_pdf:
+                    arquivo_encontrado = max(arquivos_pdf, key=os.path.getmtime)
+
+                    tamanho1 = os.path.getsize(arquivo_encontrado)
+                    time.sleep(1)
+                    tamanho2 = os.path.getsize(arquivo_encontrado)
+
+                    if tamanho1 == tamanho2:
+                        break
+
+                time.sleep(1)
+
+            if not arquivo_encontrado:
+                self.log("Timeout: PDF não encontrado", "error")
+                self.log("🔍 DEBUG - Procurei em: {}".format(pasta_temporaria), "error")
+                # Listar arquivos na pasta para diagnóstico
+                try:
+                    if os.path.exists(pasta_temporaria):
+                        arquivos = os.listdir(pasta_temporaria)
+                        self.log("🔍 DEBUG - Arquivos na pasta ({}): {}".format(
+                            len(arquivos), arquivos[:5]), "debug")
+                    else:
+                        self.log("🔍 DEBUG - Pasta NÃO EXISTE!", "error")
+                except Exception as e:
+                    self.log("🔍 DEBUG - Erro ao listar: {}".format(e), "debug")
+                return None
+
+            nome_destino = "dados_pessoais.pdf"
+            caminho_destino = pasta_destino / nome_destino
+
+            # Remover arquivo existente se houver
+            if caminho_destino.exists():
+                caminho_destino.unlink()
+
+            shutil.move(arquivo_encontrado, str(caminho_destino))
+            self.log("✅ PDF salvo: {}".format(caminho_destino), "success")
+            self.log("   📊 Tamanho: {:.2f} KB".format(caminho_destino.stat().st_size / 1024), "debug")
+
+            return str(caminho_destino)
+
+        except Exception as e:
+            self.log("❌ Erro ao mover PDF: {}".format(e), "error")
+            import traceback
+            self.log(traceback.format_exc(), "debug")
+            return None
+
+    def _finalizar_processo(self) -> bool:
+        """Finaliza processo clicando em certificado e pular."""
+        try:
+            self.log("Finalizando processo...")
+
+            # CRÍTICO: Garantir que estamos na janela e contexto corretos
+            # Verificar se há múltiplas janelas abertas
+            handles_atuais = self.driver.window_handles
+            self.log("Janelas abertas: {}".format(len(handles_atuais)), "debug")
+            
+            if len(handles_atuais) > 2:
+                # Se há mais de 2 janelas (SEI + eSIAPE + popup), fechar apenas popups de PDF
+                self.log("⚠️ Múltiplas janelas abertas! Identificando popups de PDF para fechar...", "warning")
+                
+                janelas_para_manter = []
+                janelas_para_fechar = []
+                
+                for handle in handles_atuais:
+                    try:
+                        self.driver.switch_to.window(handle)
+                        url_atual = self.driver.current_url
+                        
+                        # Identificar popups de PDF pela URL
+                        if 'popupdbquerypdfoutput' in url_atual.lower() or \
+                           'startdynamiccontent.pdf' in url_atual.lower() or \
+                           '.pdf' in url_atual.lower():
+                            janelas_para_fechar.append(handle)
+                            self.log("🔍 Popup PDF identificado: {}...".format(handle[:20]), "debug")
+                        else:
+                            janelas_para_manter.append(handle)
+                            self.log("✅ Janela mantida: {}... (URL: {}...)".format(
+                                handle[:20], url_atual[:50]), "debug")
+                    except:
+                        # Se der erro ao acessar a janela, manter por segurança
+                        janelas_para_manter.append(handle)
+                
+                # Fechar APENAS os popups de PDF identificados
+                for handle in janelas_para_fechar:
+                    try:
+                        self.driver.switch_to.window(handle)
+                        self.driver.close()
+                        self.log("✅ Popup PDF fechado: {}...".format(handle[:20]), "debug")
+                    except Exception as e:
+                        self.log("⚠️ Erro ao fechar popup: {}".format(e), "warning")
+                
+                # Voltar para a primeira janela mantida (provavelmente eSIAPE)
+                if janelas_para_manter:
+                    # Tentar encontrar a janela do eSIAPE
+                    janela_esiape = None
+                    for handle in janelas_para_manter:
+                        try:
+                            self.driver.switch_to.window(handle)
+                            url = self.driver.current_url
+                            if 'esiape' in url.lower() or 'modsiape' in url.lower():
+                                janela_esiape = handle
+                                break
+                        except:
+                            pass
+                    
+                    if janela_esiape:
+                        self.driver.switch_to.window(janela_esiape)
+                        self.log("✅ Retornado para janela eSIAPE")
+                    else:
+                        # Fallback: usar a última janela mantida
+                        self.driver.switch_to.window(janelas_para_manter[-1])
+                        self.log("✅ Retornado para última janela disponível")
+                    
+                    time.sleep(1)
+            
+            # Voltar ao contexto raiz
+            self.driver.switch_to.default_content()
+            time.sleep(self._tempo_aleatorio())
+
+            # Checkbox do certificado
+            localizador_check = LocalizadorElementoIframe(
+                self.driver,
+                self.SELETORES['checkbox_certificado'],
+                timeout=20,
+                callback_log=self.callback_log
+            )
+
+            iframe, checkbox = localizador_check.localizar_elemento()
+            checkbox.click()
+
+            time.sleep(self._tempo_aleatorio())
+
+            # Voltar ao contexto raiz
+            self.driver.switch_to.default_content()
+            time.sleep(self._tempo_aleatorio())
+
+            # Botão Pular
+            localizador_pular = LocalizadorElementoIframe(
+                self.driver,
+                self.SELETORES['btn_pular'],
+                timeout=20,
+                callback_log=self.callback_log
+            )
+
+            iframe, btn_pular = localizador_pular.localizar_elemento()
+            btn_pular.click()
+
+            # Aguardar retorno à tela inicial do eSIAPE
+            time.sleep(2)
+            self.driver.switch_to.default_content()
+            
+            self.log("✅ Processo finalizado - eSIAPE pronto para próxima interação", "success")
+            return True
+
+        except ElementoNaoEncontradoException as e:
+            self.log("Erro ao finalizar processo: {}".format(e), "error")
+            return False
+        except Exception as e:
+            self.log("Erro ao finalizar processo: {}".format(e), "error")
+            return False
+
+    def extrair_dados_pessoais(self) -> Optional[DadosPensionista]:
+        """
+        Executa fluxo completo de extração de dados pessoais de pensionista.
+
+        Returns:
+            DadosPensionista: Objeto com dados extraídos ou None se falhar
+        """
+        try:
+            self.log("=" * 60)
+            self.log("INICIANDO EXTRAÇÃO - Matrícula: {}".format(self.matricula))
+            self.log("=" * 60)
+
+            # Passo 1: Buscar transação CDCOPSBENE
+            self.log("Passo 1/7: Buscando transação CDCOPSBENE...")
+            if not self._buscar_transacao("CDCOPSBENE"):
+                self.log("❌ Falha ao buscar transação", "error")
+                return None
+
+            # Passo 2: Preencher matrícula
+            self.log("Passo 2/7: Preenchendo matrícula...")
+            if not self._preencher_matricula():
+                self.log("❌ Falha ao preencher matrícula", "error")
+                return None
+
+            # Voltar ao contexto raiz antes de extrair dados
+            self.driver.switch_to.default_content()
+
+            # Passo 3: Extrair dados
+            self.log("Passo 3/7: Extraindo dados pessoais...")
+            dados = self._extrair_todos_campos()
+
+            # Verificar se conseguiu extrair dados mínimos
+            if not dados.nome:
+                self.log("❌ Falha ao extrair dados (Nome não encontrado)", "error")
+                return None
+
+            # Passo 4: Clicar no botão de imprimir (abre popup com PDF)
+            self.log("Passo 4/7: Clicando em imprimir...")
+            if not self._clicar_botao_imprimir():
+                self.log("❌ Falha ao clicar botão de imprimir", "error")
+                return None
+                
+            # Passo 5: Gerenciar popup e forçar download do PDF
+            self.log("Passo 5/7: Gerenciando popup e baixando PDF...")
+            if not self._imprimir_relatorio():
+                self.log("⚠️ Falha ao gerenciar popup, mas continuando...", "warning")
+
+            # Passo 6: Aguardar e mover PDF
+            self.log("Passo 6/7: Aguardando e salvando PDF...")
+            caminho_pdf = self._aguardar_e_mover_pdf()
+            if caminho_pdf:
+                self.caminho_pdf_gerado = caminho_pdf
+            else:
+                self.log("⚠️ PDF não foi gerado ou não foi encontrado", "warning")
+
+            # Passo 7: Finalizar processo
+            self.log("Passo 7/7: Finalizando processo...")
+            self._finalizar_processo()
+
+            # Exibir resumo
+            self.log("\n" + dados.resumo())
+            self.log("=" * 60)
+            self.log("✅ EXTRAÇÃO CONCLUÍDA COM SUCESSO!")
+            self.log("=" * 60)
+
+            return dados
+
+        except Exception as e:
+            self.log("❌ Erro durante extração: {}".format(e), "error")
+            import traceback
+            self.log(traceback.format_exc(), "debug")
+            return None
+
+    def obter_caminho_pdf_gerado(self) -> Optional[str]:
+        """
+        Retorna caminho do PDF gerado.
+
+        Returns:
+            str: Caminho completo do PDF ou None se não gerado
+        """
+        return self.caminho_pdf_gerado

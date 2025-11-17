@@ -1,0 +1,101 @@
+# GUIA DE DIAGNOSTICO - PROBLEMA COM PDF eSIAPE
+# ==============================================
+
+## PROBLEMA IDENTIFICADO
+A extracao de dados funciona, mas o salvamento do PDF falha.
+
+## 3 ABORDAGENS PARA TESTAR
+
+### 1. PYWINAUTO + TABs (Abordagem Atual)
+**Arquivo:** teste_pdf_manual.py
+**Como usar:**
+1. Abra o eSIAPE manualmente
+2. Va ate CDCOPSBENE e clique em IMPRIMIR
+3. Execute: python teste_pdf_manual.py
+4. O script tentara conectar a janela e baixar
+
+**Pontos de falha possiveis:**
+- Janela nao detectada (titulo diferente)
+- Numero de TABs incorreto
+- Timeout muito curto
+
+### 2. CTRL+S (Abordagem Alternativa)
+**Arquivo:** teste_pdf_ctrl_s.py
+**Como usar:**
+1. Abra o eSIAPE e clique em IMPRIMIR
+2. Deixe a janela do PDF com foco
+3. Execute: python teste_pdf_ctrl_s.py
+4. Script usa Ctrl+S para salvar
+
+**Vantagens:**
+- Mais simples
+- Menos dependente da estrutura da janela
+- Funciona com qualquer visualizador de PDF
+
+### 3. CONFIGURACAO CHROME (Abordagem Robusta)
+**Arquivo:** teste_chrome_pdf_config.py
+**Como usar:**
+1. Execute: python teste_chrome_pdf_config.py
+2. Script testa se Chrome baixa PDF automaticamente
+3. Se funcionar, aplicar mesma config no codigo principal
+
+**Vantagens:**
+- Download automatico (sem interacao)
+- Mais confiavel
+- Melhor para PyInstaller
+
+## PROXIMOS PASSOS RECOMENDADOS
+
+1. Testar ABORDAGEM 3 primeiro (mais robusta)
+2. Se ABORDAGEM 3 funcionar:
+   - Aplicar configuracao em SeleniumSetup
+   - Verificar se eSIAPE respeita configuracao
+   
+3. Se ABORDAGEM 3 nao funcionar:
+   - Testar ABORDAGEM 2 (Ctrl+S)
+   - Integrar pyautogui no codigo
+   
+4. Como ultimo recurso:
+   - Usar ABORDAGEM 1 com ajustes
+   - Adicionar deteccao dinamica de janelas
+   - Testar diferentes padroes de titulo
+
+## DIAGNOSTICO DETALHADO
+
+### Verificar o que esta acontecendo:
+
+1. A janela popup abre?
+   - Sim: Continuar
+   - Nao: Problema no clique do botao
+
+2. pywinauto detecta a janela?
+   - Sim: Continuar
+   - Nao: Problema no titulo/pattern
+
+3. Download inicia?
+   - Sim: Continuar
+   - Nao: Problema na navegacao (TABs)
+
+4. PDF aparece em documentos/temp?
+   - Sim: Sucesso!
+   - Nao: Problema na pasta de download
+
+### Script de depuracao:
+
+```python
+# Ver janelas abertas
+from pywinauto import Desktop
+windows = Desktop(backend="uia").windows()
+for w in windows:
+    print(w.window_text())
+```
+
+## RECOMENDACAO FINAL
+
+COMECE COM: teste_chrome_pdf_config.py
+
+Este e o metodo mais confiavel porque:
+- Nao depende de pywinauto
+- Nao depende de coordenadas/TABs
+- Funciona bem com PyInstaller
+- Download completamente automatico

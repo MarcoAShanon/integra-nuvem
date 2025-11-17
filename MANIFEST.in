@@ -1,0 +1,23 @@
+# MANIFEST.in - Arquivos a incluir no pacote distribuído
+# ========================================================
+
+# Include README and license
+include README.md
+include LICENSE
+
+# Include requirements
+include requirements.txt
+include requirements-dev.txt
+
+# Include config examples
+recursive-include integra_nuvem/config *.json *.yaml *.yml *.example
+
+# Exclude unnecessary files
+recursive-exclude * __pycache__
+recursive-exclude * *.py[co]
+recursive-exclude * .DS_Store
+recursive-exclude * *.swp
+recursive-exclude tests *
+recursive-exclude docs *
+recursive-exclude examples *
+recursive-exclude logs *

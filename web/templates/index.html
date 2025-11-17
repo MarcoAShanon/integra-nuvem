@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>INTEGRA-NUVEM | Automação Cloud para Sistemas Governamentais</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="logo">
+                <h1>INTEGRA-NUVEM</h1>
+                <span class="version">v0.1.0</span>
+            </div>
+            <nav class="nav">
+                <a href="#features">Funcionalidades</a>
+                <a href="#sistemas">Sistemas</a>
+                <a href="#api">API</a>
+                <a href="/dashboard" class="btn-primary">Dashboard</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="container">
+            <div class="hero-content">
+                <h1 class="hero-title">Automação Cloud para Sistemas Governamentais</h1>
+                <p class="hero-subtitle">
+                    Plataforma headless para automação de SEI, eSIPE e SIAPE em ambientes de nuvem/servidor
+                </p>
+                <div class="hero-buttons">
+                    <a href="/dashboard" class="btn btn-large btn-primary">Acessar Dashboard</a>
+                    <a href="/docs" class="btn btn-large btn-secondary">Documentação da API</a>
+                </div>
+                <div class="hero-stats">
+                    <div class="stat">
+                        <span class="stat-number" id="sessoes-ativas">0</span>
+                        <span class="stat-label">Sessões Ativas</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-number">3</span>
+                        <span class="stat-label">Sistemas Integrados</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-number">8+</span>
+                        <span class="stat-label">Módulos Disponíveis</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="features">
+        <div class="container">
+            <h2 class="section-title">Funcionalidades Principais</h2>
+            <div class="features-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">🔐</div>
+                    <h3>Autenticação Automática</h3>
+                    <p>Login automático e gerenciamento de sessões nos sistemas governamentais</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">📊</div>
+                    <h3>Gestão de Processos</h3>
+                    <p>Listagem, busca e extração de metadados de processos administrativos</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">⏰</div>
+                    <h3>Controle de Prazos</h3>
+                    <p>Inserção e remoção de prazos em processos do SEI</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">📄</div>
+                    <h3>Captura de Documentos</h3>
+                    <p>Extração de documentos com metadados completos</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🌐</div>
+                    <h3>API REST</h3>
+                    <p>Acesso remoto via API REST construída com FastAPI</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🖥️</div>
+                    <h3>Modo Headless</h3>
+                    <p>Otimizado para execução em servidores sem interface gráfica</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Sistemas Section -->
+    <section id="sistemas" class="sistemas">
+        <div class="container">
+            <h2 class="section-title">Sistemas Suportados</h2>
+            <div class="sistemas-grid">
+                <div class="sistema-card sistema-sei">
+                    <div class="sistema-header">
+                        <h3>SEI</h3>
+                        <span class="badge badge-success">Operacional</span>
+                    </div>
+                    <p class="sistema-description">
+                        Sistema Eletrônico de Informações do Governo Federal
+                    </p>
+                    <ul class="sistema-features">
+                        <li>✅ Login e autenticação</li>
+                        <li>✅ Listagem de processos</li>
+                        <li>✅ Controle de prazos</li>
+                        <li>✅ Captura de documentos</li>
+                        <li>🔄 Iniciar processos</li>
+                        <li>🔄 Marcadores</li>
+                    </ul>
+                </div>
+                <div class="sistema-card sistema-esiape">
+                    <div class="sistema-header">
+                        <h3>eSIPE</h3>
+                        <span class="badge badge-warning">Em Desenvolvimento</span>
+                    </div>
+                    <p class="sistema-description">
+                        Sistema Integrado de Administração de Pessoal (Web)
+                    </p>
+                    <ul class="sistema-features">
+                        <li>⏳ Acesso e autenticação</li>
+                        <li>⏳ Dados pessoais</li>
+                        <li>⏳ Fichas financeiras</li>
+                    </ul>
+                </div>
+                <div class="sistema-card sistema-siape">
+                    <div class="sistema-header">
+                        <h3>SIAPE</h3>
+                        <span class="badge badge-info">Planejado</span>
+                    </div>
+                    <p class="sistema-description">
+                        Sistema Integrado de Administração de Pessoal
+                    </p>
+                    <ul class="sistema-features">
+                        <li>⏳ Terminal 3270</li>
+                        <li>⏳ GRINBENEF</li>
+                        <li>⏳ Impressões</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- API Section -->
+    <section id="api" class="api-section">
+        <div class="container">
+            <h2 class="section-title">API REST</h2>
+            <div class="api-content">
+                <div class="api-info">
+                    <h3>Acesso Programático</h3>
+                    <p>
+                        A API REST do INTEGRA-NUVEM permite integração completa com suas aplicações.
+                        Construída com FastAPI, oferece documentação interativa automática e validação de dados.
+                    </p>
+                    <div class="api-endpoints">
+                        <h4>Endpoints Principais:</h4>
+                        <div class="endpoint">
+                            <span class="method post">POST</span>
+                            <code>/login</code>
+                            <span>Autenticação</span>
+                        </div>
+                        <div class="endpoint">
+                            <span class="method get">GET</span>
+                            <code>/processos/{sessao_id}</code>
+                            <span>Listar processos</span>
+                        </div>
+                        <div class="endpoint">
+                            <span class="method post">POST</span>
+                            <code>/processos/{sessao_id}/buscar/{numero}</code>
+                            <span>Buscar processo</span>
+                        </div>
+                        <div class="endpoint">
+                            <span class="method get">GET</span>
+                            <code>/sessoes</code>
+                            <span>Sessões ativas</span>
+                        </div>
+                    </div>
+                    <a href="/docs" class="btn btn-primary">Documentação Interativa</a>
+                </div>
+                <div class="api-example">
+                    <h4>Exemplo de Uso:</h4>
+                    <pre><code class="language-python">import requests
+
+# Fazer login
+response = requests.post(
+    "http://localhost:8000/login",
+    json={
+        "usuario": "usuario@exemplo.com",
+        "senha": "senha_segura",
+        "orgao": "MGI"
+    }
+)
+
+sessao_id = response.json()["sessao_id"]
+
+# Listar processos
+processos = requests.get(
+    f"http://localhost:8000/processos/{sessao_id}"
+).json()
+
+print(f"Processos: {len(processos)}")</code></pre>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h4>INTEGRA-NUVEM</h4>
+                    <p>Automação cloud para sistemas governamentais brasileiros</p>
+                    <p class="footer-version">Versão 0.1.0 - Beta</p>
+                </div>
+                <div class="footer-section">
+                    <h4>Links</h4>
+                    <ul>
+                        <li><a href="/dashboard">Dashboard</a></li>
+                        <li><a href="/docs">API Docs</a></li>
+                        <li><a href="https://github.com/thelemarco/integra-nuvem">GitHub</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>Contato</h4>
+                    <ul>
+                        <li>Email: thelemarco@gmail.com</li>
+                        <li>Autor: Marco Aurélio da Silva</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2025 INTEGRA-NUVEM. Todos os direitos reservados.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
